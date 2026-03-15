@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MTBF Validation Planner</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f0f2f5; color: #1a1a2e; min-height: 100vh; }
+
+  .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%); color: white; padding: 28px 32px; }
+  .header h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.3px; }
+  .header p { font-size: 13px; color: #94a3b8; margin-top: 4px; }
+
+  .main { display: grid; grid-template-columns: 360px 1fr; gap: 20px; padding: 20px 24px; max-width: 1300px; margin: 0 auto; }
+
+  .card { background: white; border-radius: 12px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+  .card h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #64748b; margin-bottom: 18px; }
+
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+  .form-group .hint { font-size: 11px; color: #9ca3af; margin-bottom: 6px; }
+  .form-group input, .form-group select {
+    width: 100%; padding: 9px 12px; border: 1.5px solid #e5e7eb; border-radius: 8px;
+    font-size: 14px; color: #1f2937; outline: none; transition: border-color 0.2s;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: #6366f1; }
+
+  .divider { border: none; border-top: 1px solid #f1f5f9; margin: 18px 0; }
+
+  .calc-btn {
+    width: 100%; padding: 12px; background: #6366f1; color: white; border: none;
+    border-radius: 8px; font-size: 14px; font-weight: 700; cursor: pointer; transition: background 0.2s;
+    letter-spacing: 0.2px;
+  }
+  .calc-btn:hover { background: #4f46e5; }
+
+  /* Results */
+  .results-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+  .metric-box { border-radius: 10px; padding: 18px; }
+  .metric-box.primary { background: #eef2ff; border: 1.5px solid #c7d2fe; }
+  .metric-box.success { background: #f0fdf4; border: 1.5px solid #bbf7d0; }
+  .metric-box.warning { background: #fffbeb; border: 1.5px solid #fde68a; }
+  .metric-box.danger  { background: #fef2f2; border: 1.5px solid #fecaca; }
+  .metric-box .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; margin-bottom: 6px; }
+  .metric-box .value { font-size: 26px; font-weight: 800; }
+  .metric-box.primary .value { color: #4f46e5; }
+  .metric-box.success .value { color: #16a34a; }
+  .metric-box.warning .value { color: #d97706; }
+  .metric-box.danger  .value { color: #dc2626; }
+  .metric-box .sub { font-size: 12px; color: #6b7280; margin-top: 4px; }
+
+  .verdict-banner {
+    border-radius: 10px; padding: 16px 20px; margin-bottom: 20px;
+    display: flex; align-items: flex-start; gap: 12px;
+  }
+  .verdict-banner.pass { background: #f0fdf4; border: 1.5px solid #86efac; }
+  .verdict-banner.fail { background: #fef2f2; border: 1.5px solid #fca5a5; }
+  .verdict-banner.marginal { background: #fffbeb; border: 1.5px solid #fde68a; }
+  .verdict-banner .icon { font-size: 22px; flex-shrink: 0; margin-top: 1px; }
+  .verdict-banner .text h3 { font-size: 14px; font-weight: 700; }
+  .verdict-banner.pass .text h3 { color: #15803d; }
+  .verdict-banner.fail .text h3 { color: #b91c1c; }
+  .verdict-banner.marginal .text h3 { color: #b45309; }
+  .verdict-banner .text p { font-size: 13px; color: #4b5563; margin-top: 4px; line-height: 1.5; }
+
+  /* Scenario table */
+  .full-width { grid-column: 1 / -1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  thead tr { background: #f8fafc; }
+  th { padding: 10px 14px; text-align: left; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: #64748b; border-bottom: 2px solid #e5e7eb; }
+  td { padding: 10px 14px; border-bottom: 1px solid #f1f5f9; color: #374151; }
+  tr:hover td { background: #fafafa; }
+  .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+  .tag.feasible { background: #dcfce7; color: #15803d; }
+  .tag.marginal  { background: #fef9c3; color: #854d0e; }
+  .tag.infeasible { background: #fee2e2; color: #991b1b; }
+  .tag.current-row { background: #e0e7ff; color: #3730a3; }
+  .highlight-row td { background: #f5f3ff !important; font-weight: 600; }
+
+  .rec-list { list-style: none; }
+  .rec-list li { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 13px; color: #374151; line-height: 1.5; }
+  .rec-list li:last-child { border-bottom: none; }
+  .rec-list li .bullet { width: 6px; height: 6px; border-radius: 50%; background: #6366f1; flex-shrink: 0; margin-top: 6px; }
+
+  .formula-box { background: #1e1b4b; color: #c7d2fe; border-radius: 10px; padding: 16px 20px; font-family: 'Courier New', monospace; font-size: 13px; line-height: 1.8; margin-bottom: 14px; }
+  .formula-box .comment { color: #6366f1; }
+
+  .placeholder { color: #9ca3af; font-size: 14px; text-align: center; padding: 40px 20px; }
+
+  @media (max-width: 900px) {
+    .main { grid-template-columns: 1fr; }
+    .full-width { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🚗 MTBF Validation Planner</h1>
+  <p>Statistical reliability demonstration planning using Chi-Squared confidence bounds</p>
+</div>
+
+<div class="main">
+
+  <!-- LEFT: Inputs -->
+  <div>
+    <div class="card">
+      <h2>Target Metric</h2>
+      <div class="form-group">
+        <label>Target MTBF (hours)</label>
+        <div class="hint">Mean Time Between Failures you want to demonstrate</div>
+        <input type="number" id="targetMTBF" value="105" min="1">
+      </div>
+      <div class="form-group">
+        <label>Required Confidence Level</label>
+        <select id="confidence">
+          <option value="60">60%</option>
+          <option value="70">70%</option>
+          <option value="80">80%</option>
+          <option value="90" selected>90% (recommended)</option>
+          <option value="95">95%</option>
+          <option value="99">99%</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Max Allowed Failures During Test</label>
+        <div class="hint">Fewer failures = more test hours needed</div>
+        <select id="maxFailures">
+          <option value="0" selected>0 (zero-failure test)</option>
+          <option value="1">1 failure allowed</option>
+          <option value="2">2 failures allowed</option>
+          <option value="3">3 failures allowed</option>
+          <option value="4">4 failures allowed</option>
+          <option value="5">5 failures allowed</option>
+          <option value="6">6 failures allowed</option>
+          <option value="7">7 failures allowed</option>
+          <option value="8">8 failures allowed</option>
+          <option value="9">9 failures allowed</option>
+          <option value="10">10 failures allowed</option>
+        </select>
+      </div>
+
+      <hr class="divider">
+      <h2>Test Capacity</h2>
+
+      <div class="form-group">
+        <label>Available Test Days</label>
+        <input type="number" id="testDays" value="14" min="1">
+      </div>
+      <div class="form-group">
+        <label>Drives Per Day</label>
+        <div class="hint">How many test drives you can run each day</div>
+        <input type="number" id="drivesPerDay" value="15" min="1">
+      </div>
+      <div class="form-group">
+        <label>Hours Per Drive</label>
+        <div class="hint">Average duration of each drive session</div>
+        <input type="number" id="hoursPerDrive" value="1" step="0.5" min="0.5">
+      </div>
+
+      <hr class="divider">
+      <button class="calc-btn" onclick="calculate()">▶ Calculate</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div id="results-panel">
+    <div class="card">
+      <div class="placeholder">⬅ Enter parameters and click Calculate to see results</div>
+    </div>
+  </div>
+
+  <!-- BOTTOM: Scenario Table -->
+  <div class="card full-width" id="scenario-panel" style="display:none">
+    <h2>Scenario Analysis — Achievable MTBF by Test Intensity &amp; Confidence</h2>
+    <div id="scenario-table"></div>
+  </div>
+
+</div>
+
+<script>
+// ─── Statistics ───────────────────────────────────────────────────────────────
+
+function normalQuantile(p) {
+  // Acklam's rational approximation (accurate to ~1e-9)
+  const a = [-3.969683028665376e+01, 2.209460984245205e+02, -2.759285104469687e+02,
+              1.383577518672690e+02, -3.066479806614716e+01,  2.506628277459239e+00];
+  const b = [-5.447609879822406e+01, 1.615858368580409e+02, -1.556989798598866e+02,
+              6.680131188771972e+01, -1.328068155288572e+01];
+  const c = [-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e+00,
+             -2.549732539343734e+00,  4.374664141464968e+00,  2.938163982698783e+00];
+  const d = [7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00, 3.754408661907416e+00];
+
+  if (p <= 0) return -Infinity;
+  if (p >= 1) return Infinity;
+  const pLow = 0.02425, pHigh = 1 - pLow;
+  let q, r;
+  if (p < pLow) {
+    q = Math.sqrt(-2 * Math.log(p));
+    return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) /
+           ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  } else if (p <= pHigh) {
+    q = p - 0.5; r = q*q;
+    return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q /
+           (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+  } else {
+    q = Math.sqrt(-2 * Math.log(1-p));
+    return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) /
+             ((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);
+  }
+}
+
+function chi2Quantile(p, k) {
+  // Wilson-Hilferty approximation — accurate for k >= 2
+  const z = normalQuantile(p);
+  const h = 2 / (9 * k);
+  const val = 1 - h + z * Math.sqrt(h);
+  return k * Math.pow(Math.max(0, val), 3);
+}
+
+function computeAchievableMTBF(totalHours, failures, confidencePct) {
+  // Lower confidence bound: MTBF_lower = 2T / χ²(confidence, 2r+2)
+  // Uses the upper quantile (confidence percentile) of chi-squared
+  const df = 2 * failures + 2;
+  const chi2 = chi2Quantile(confidencePct / 100, df);
+  return (2 * totalHours) / chi2;
+}
+
+function computeRequiredHours(targetMTBF, failures, confidencePct) {
+  // T_required = MTBF_target × χ²(confidence, 2r+2) / 2
+  const df = 2 * failures + 2;
+  const chi2 = chi2Quantile(confidencePct / 100, df);
+  return (targetMTBF * chi2) / 2;
+}
+
+// ─── Main Calculation ─────────────────────────────────────────────────────────
+
+function calculate() {
+  const targetMTBF   = parseFloat(document.getElementById('targetMTBF').value);
+  const confidence   = parseFloat(document.getElementById('confidence').value);
+  const maxFailures  = parseInt(document.getElementById('maxFailures').value);
+  const testDays     = parseFloat(document.getElementById('testDays').value);
+  const drivesPerDay = parseFloat(document.getElementById('drivesPerDay').value);
+  const hrsPerDrive  = parseFloat(document.getElementById('hoursPerDrive').value);
+
+  const totalHours   = testDays * drivesPerDay * hrsPerDrive;
+  const requiredHrs  = computeRequiredHours(targetMTBF, maxFailures, confidence);
+  const achievableMTBF = computeAchievableMTBF(totalHours, maxFailures, confidence);
+  const reqDays      = requiredHrs / (drivesPerDay * hrsPerDrive);
+  const shortfall    = requiredHrs - totalHours;
+
+  const ratio = achievableMTBF / targetMTBF;
+  let verdict, verdictClass, verdictIcon;
+  if (ratio >= 1.0) {
+    verdict = `✅ Test plan is sufficient — you can demonstrate MTBF ≥ ${targetMTBF}h at ${confidence}% confidence.`;
+    verdictClass = 'pass';
+    verdictIcon = '✅';
+  } else if (ratio >= 0.80) {
+    verdict = `⚠️ Close but not quite — you can demonstrate ${achievableMTBF.toFixed(1)}h (${(ratio*100).toFixed(0)}% of target). Consider reducing target or confidence level.`;
+    verdictClass = 'marginal';
+    verdictIcon = '⚠️';
+  } else {
+    verdict = `❌ Insufficient test hours — achievable MTBF is only ${achievableMTBF.toFixed(1)}h (${(ratio*100).toFixed(0)}% of target). ${shortfall.toFixed(0)} more hours needed.`;
+    verdictClass = 'fail';
+    verdictIcon = '❌';
+  }
+
+  // Find achievable MTBF at each confidence for current hours
+  const confidenceLevels = [60, 70, 80, 90, 95];
+  const mtbfAtConf = confidenceLevels.map(c => computeAchievableMTBF(totalHours, maxFailures, c));
+
+  // Adjusted targets
+  const adjMTBF_90 = computeAchievableMTBF(totalHours, maxFailures, 90);
+  const adjMTBF_80 = computeAchievableMTBF(totalHours, maxFailures, 80);
+  const daysForTarget_90 = computeRequiredHours(targetMTBF, maxFailures, 90) / (drivesPerDay * hrsPerDrive);
+  const daysForTarget_80 = computeRequiredHours(targetMTBF, maxFailures, 80) / (drivesPerDay * hrsPerDrive);
+
+  // Recommendations
+  const recs = [];
+  if (ratio < 1.0) {
+    recs.push(`To demonstrate MTBF = ${targetMTBF}h at ${confidence}% confidence, you need <strong>${requiredHrs.toFixed(0)} total hours</strong> (${reqDays.toFixed(1)} days at current intensity).`);
+    recs.push(`With your ${testDays}-day window, you can demonstrate <strong>MTBF ≥ ${adjMTBF_90.toFixed(1)}h at 90%</strong> or <strong>${adjMTBF_80.toFixed(1)}h at 80% confidence</strong> (0 failures).`);
+    if (daysForTarget_80 <= testDays + 3) {
+      recs.push(`Alternatively, accepting <strong>80% confidence</strong> reduces the required test to ${daysForTarget_80.toFixed(1)} days — feasible with minimal schedule change.`);
+    }
+    recs.push(`If increasing drives/day is possible: <strong>${Math.ceil(requiredHrs / (testDays * hrsPerDrive))} drives/day</strong> would meet the target in ${testDays} days.`);
+    recs.push(`Adding <strong>${Math.ceil(shortfall / (drivesPerDay * hrsPerDrive))} more days</strong> to the schedule would make the original target achievable.`);
+  } else {
+    recs.push(`Your current plan provides <strong>${(ratio*100-100).toFixed(0)}% margin</strong> above the minimum required test time.`);
+    recs.push(`With ${totalHours.toFixed(0)} hours, you can demonstrate MTBF ≥ <strong>${achievableMTBF.toFixed(1)}h at ${confidence}% confidence</strong>.`);
+  }
+
+  const html = `
+    <div class="card" style="margin-bottom:0">
+      <div class="verdict-banner ${verdictClass}">
+        <div class="icon">${verdictIcon}</div>
+        <div class="text">
+          <h3>${verdictClass === 'pass' ? 'Plan is Sufficient' : verdictClass === 'marginal' ? 'Marginal — Adjustment Needed' : 'Insufficient Test Time'}</h3>
+          <p>${verdict}</p>
+        </div>
+      </div>
+
+      <div class="results-grid">
+        <div class="metric-box primary">
+          <div class="label">Available Test Hours</div>
+          <div class="value">${totalHours.toFixed(0)}h</div>
+          <div class="sub">${testDays}d × ${drivesPerDay} drives × ${hrsPerDrive}h</div>
+        </div>
+        <div class="metric-box ${ratio >= 1 ? 'success' : 'danger'}">
+          <div class="label">Achievable MTBF (${confidence}% conf.)</div>
+          <div class="value">${achievableMTBF.toFixed(1)}h</div>
+          <div class="sub">Target: ${targetMTBF}h &nbsp; ${ratio >= 1 ? '✓ Meets target' : `${(ratio*100).toFixed(0)}% of target`}</div>
+        </div>
+        <div class="metric-box ${requiredHrs <= totalHours ? 'success' : 'warning'}">
+          <div class="label">Required Test Hours</div>
+          <div class="value">${requiredHrs.toFixed(0)}h</div>
+          <div class="sub">${reqDays.toFixed(1)} days at current intensity</div>
+        </div>
+        <div class="metric-box ${shortfall <= 0 ? 'success' : 'danger'}">
+          <div class="label">${shortfall > 0 ? 'Hour Shortfall' : 'Hour Surplus'}</div>
+          <div class="value">${Math.abs(shortfall).toFixed(0)}h</div>
+          <div class="sub">${shortfall > 0 ? `${Math.ceil(shortfall/(drivesPerDay*hrsPerDrive))} extra days needed` : 'You have buffer'}</div>
+        </div>
+      </div>
+
+      <h2 style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;margin-bottom:12px;">MTBF by Confidence Level (with ${totalHours.toFixed(0)}h, ${maxFailures} failures)</h2>
+      <table style="margin-bottom:20px">
+        <thead><tr>
+          <th>Confidence</th><th>Achievable MTBF</th><th>vs Target</th><th>Status</th>
+        </tr></thead>
+        <tbody>
+          ${confidenceLevels.map(c => {
+            const m = computeAchievableMTBF(totalHours, maxFailures, c);
+            const r = m / targetMTBF;
+            const cls = r >= 1 ? 'feasible' : r >= 0.8 ? 'marginal' : 'infeasible';
+            const lbl = r >= 1 ? '✓ Meets' : r >= 0.8 ? '~ Close' : '✗ Short';
+            const active = c === confidence ? ' class="highlight-row"' : '';
+            return `<tr${active}>
+              <td><strong>${c}%</strong>${c === confidence ? ' <span class="tag current-row">current</span>' : ''}</td>
+              <td><strong>${m.toFixed(1)}h</strong></td>
+              <td>${(r*100).toFixed(0)}% of ${targetMTBF}h</td>
+              <td><span class="tag ${cls}">${lbl}</span></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+
+      <h2 style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;margin-bottom:12px;">Core Formula</h2>
+      <div class="formula-box">
+        <span class="comment">// Lower confidence bound on MTBF</span><br>
+        MTBF_demonstrated = 2T / χ²(α, 2r+2)<br><br>
+        <span class="comment">// Required test hours to prove target</span><br>
+        T_required = MTBF_target × χ²(α, 2r+2) / 2<br><br>
+        <span class="comment">// Where: T=total hrs, r=failures, α=1-confidence</span>
+      </div>
+
+      <h2 style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748b;margin-bottom:12px;">Recommendations</h2>
+      <ul class="rec-list">
+        ${recs.map(r => `<li><div class="bullet"></div><div>${r}</div></li>`).join('')}
+      </ul>
+    </div>
+  `;
+
+  document.getElementById('results-panel').innerHTML = html;
+
+  // Build scenario table
+  const driveOptions = [1, 2, 3, 5, 8, 10, 15];
+  const confOptions  = [70, 80, 90, 95];
+  let tableHtml = `<table>
+    <thead><tr>
+      <th>Drives/Day</th><th>Hrs/Day</th><th>Total Hours</th>
+      ${confOptions.map(c => `<th>MTBF @ ${c}%</th>`).join('')}
+    </tr></thead>
+    <tbody>`;
+
+  driveOptions.forEach(d => {
+    const hrs = d * hrsPerDrive;
+    const total = hrs * testDays;
+    const isCurrentRow = d === drivesPerDay;
+    tableHtml += `<tr${isCurrentRow ? ' class="highlight-row"' : ''}>
+      <td><strong>${d}</strong>${isCurrentRow ? ' <span class="tag current-row">current</span>' : ''}</td>
+      <td>${hrs.toFixed(1)}h</td>
+      <td>${total.toFixed(0)}h</td>`;
+    confOptions.forEach(c => {
+      const m = computeAchievableMTBF(total, maxFailures, c);
+      const r = m / targetMTBF;
+      const cls = r >= 1 ? 'feasible' : r >= 0.8 ? 'marginal' : 'infeasible';
+      tableHtml += `<td><span class="tag ${cls}">${m.toFixed(1)}h</span></td>`;
+    });
+    tableHtml += `</tr>`;
+  });
+  tableHtml += `</tbody></table>`;
+
+  document.getElementById('scenario-table').innerHTML = tableHtml;
+  document.getElementById('scenario-panel').style.display = 'block';
+}
+
+// Auto-calculate on load
+window.onload = () => calculate();
+</script>
+</body>
+</html>
